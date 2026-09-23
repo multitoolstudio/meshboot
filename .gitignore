@@ -1,6 +1,7 @@
 launcher/.pio/
 bootloader/work/
 __pycache__/
+/release
 
 # Notes for AI agents: kept locally, not published
 AGENTS/
