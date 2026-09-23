@@ -1,0 +1,8 @@
+{
+  "name": "ESP32-S3 board",
+  "chip": "esp32s3",
+  "psram": "any",
+  "layout": "4slot",
+  "button": {"pin": 0, "name": "BOOT"},
+  "source": "Any ESP32-S3 board with 16 MB flash. No display and no pins driven: headless (see README)."
+}

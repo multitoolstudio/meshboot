@@ -1,0 +1,23 @@
+# MeshBoot partition table - Heltec V4 (16 MB), 4 firmware slots x 2.5 MB
+#
+# nvs + spiffs  : the "workspace". Firmware sees these as its normal storage.
+#                 The launcher swaps each profile's copy in and out of them.
+#                 Every data partition not listed as launcher-owned below is
+#                 treated as workspace, so you can add e.g. an "eeprom" or
+#                 "ffat" partition here if a firmware needs one.
+# factory       : the MeshBoot launcher
+# slot0..slot3  : firmware images (any firmware, any slot)
+# lstore        : launcher-owned. Profiles, identities and saved data.
+# drive         : launcher-owned. The USB drive / upload staging area.
+#
+# Name,   Type, SubType,  Offset,    Size
+nvs,      data, nvs,      0x9000,    0x5000
+otadata,  data, ota,      0xE000,    0x2000
+factory,  app,  factory,  0x10000,   0x150000
+slot0,    app,  ota_0,    0x160000,  0x280000
+slot1,    app,  ota_1,    0x3E0000,  0x280000
+slot2,    app,  ota_2,    0x660000,  0x280000
+slot3,    app,  ota_3,    0x8E0000,  0x280000
+spiffs,   data, spiffs,   0xB60000,  0x100000
+lstore,   data, spiffs,   0xC60000,  0x100000
+drive,    data, fat,      0xD60000,  0x2A0000

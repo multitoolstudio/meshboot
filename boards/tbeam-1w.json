@@ -1,0 +1,12 @@
+{
+  "name": "T-Beam 1W",
+  "chip": "esp32s3",
+  "psram": "octal",
+  "layout": "tbeam1w",
+  "button": {"pin": 0, "name": "BOOT"},
+  "display": {"type": "sh1106", "sda": 8, "scl": 9},
+  "power": [{"pin": 40, "level": 0, "what": "SX1262 + 1 W PA power: off"},
+            {"pin": 41, "level": 0, "what": "fan: off"}],
+  "match": ["tbeam1w"],
+  "source": "LilyGO pin table and Meshtastic variant t-beam-1w; verified on hardware"
+}

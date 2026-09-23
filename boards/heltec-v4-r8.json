@@ -1,0 +1,11 @@
+{
+  "name": "Heltec V4-R8",
+  "chip": "esp32s3",
+  "psram": "octal",
+  "layout": "4slot",
+  "button": {"pin": 0, "name": "PRG"},
+  "display": {"type": "ssd1306", "sda": 17, "scl": 18, "rst": 21},
+  "power": [{"pin": 40, "level": 0, "what": "Vext (display): on"}],
+  "match": ["heltecv4r8"],
+  "source": "Meshtastic variant heltec_v4_r8; not yet run on hardware"
+}

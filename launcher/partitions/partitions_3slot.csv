@@ -1,0 +1,14 @@
+# MeshBoot partition table - Heltec V4 (16 MB), 3 firmware slots x 3 MB
+# Use this if a firmware you want to run is larger than 2.5 MB.
+# See partitions_4slot.csv for what each partition does.
+#
+# Name,   Type, SubType,  Offset,    Size
+nvs,      data, nvs,      0x9000,    0x5000
+otadata,  data, ota,      0xE000,    0x2000
+factory,  app,  factory,  0x10000,   0x150000
+slot0,    app,  ota_0,    0x160000,  0x300000
+slot1,    app,  ota_1,    0x460000,  0x300000
+slot2,    app,  ota_2,    0x760000,  0x300000
+spiffs,   data, spiffs,   0xA60000,  0x100000
+lstore,   data, spiffs,   0xB60000,  0x140000
+drive,    data, fat,      0xCA0000,  0x360000
