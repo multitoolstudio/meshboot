@@ -1,0 +1,10 @@
+{
+  "name": "Station G3",
+  "chip": "esp32s3",
+  "psram": "octal",
+  "layout": "4slot",
+  "button": {"pin": 0, "name": "BOOT"},
+  "display": {"type": "sh1106", "sda": 5, "scl": 6},
+  "match": ["stationg3"],
+  "source": "BQVoy Station G3 with the BQESP32V1M daughterboard, from its pinout card..."
+}
