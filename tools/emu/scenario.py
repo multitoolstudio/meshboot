@@ -1,6 +1,6 @@
 """Profile-switching scenario in the emulator (esp32s3_emu build).
 
-Run from a directory holding the fixtures, stages in order 1..7:
+Run from a directory holding the fixtures, stages in order 1..8:
   img.bin      build_image.py --board esp32s3-generic --layout tbeam1w
                --launcher <esp32s3_emu firmware.bin>
                --import backup.bin --slot slot1=<MeshCore T-Beam 1W .bin>
@@ -9,9 +9,9 @@ Run from a directory holding the fixtures, stages in order 1..7:
   mc_spiffs.bin  a SPIFFS image (ESP-IDF spiffsgen.py 0x180000)
   QEMU=/path/to/qemu-system-xtensa python3 scenario.py N
 """
-import re, sys
+import os, re, struct, sys
 from scenario_lib import (PARTS, Store, check, legacy, lfs_files, otadata_target, part,
-                          put_part, run, unsparse)
+                          put_part, run, spiffs_reduce, unsparse)
 
 IMG = "img.bin"
 stage = int(sys.argv[1])
@@ -135,5 +135,23 @@ elif stage == 7:  # a 0.9.4-format (4 KB unit) snapshot still restores
     check(why == "restart", "started Meshtastic from 0.9.4-format snapshots")
     check(part(IMG, "nvs") == NVS0, "NVS restored from old format")
     check(lfs_files(part(IMG, "spiffs"), BLOCKS) == lfs_files(FS0, BLOCKS), "files restored")
+
+elif stage == 8:  # a long-used MeshCore: nearly every page holds deleted data
+    worn = bytearray(MCFS)
+    for o in range(0, len(worn), 4096):
+        for i in range(15):
+            if struct.unpack_from("<H", worn, o + 2 * i)[0] == 0xFFFF:
+                worn[o + 2 * i:o + 2 * i + 2] = b"\0\0"
+                worn[o + 256 * (i + 1):o + 256 * (i + 2)] = os.urandom(256)
+    put_part(IMG, "spiffs", bytes(worn))
+    s.set_state(last=M, loaded=C, session=C, unsaved=[])
+    s.save()
+    why, _ = boot(8)
+    s = Store(IMG)
+    snap = s.snap(C, "spiffs")
+    check(why == "restart", "handed over to Meshtastic")
+    check(s.state()["unsaved"] == [], "MeshCore's data was saved")
+    check(unsparse(snap)[0] == spiffs_reduce(bytes(worn)),
+          f"every live page kept, {len(snap) // 1024} KB for a full 1.5 MB area")
 
 print(f"stage {stage}: {'OK' if not check.failed else str(check.failed) + ' FAILED'}")

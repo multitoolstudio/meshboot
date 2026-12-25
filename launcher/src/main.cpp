@@ -83,7 +83,17 @@ static bool mountStoreOrDie() {
   for (;;) delay(1000);
 }
 
-static void fail(const String& title, const String& msg) { ui::longText(title, msg); }
+static void fail(const String& title, const String& msg, uint32_t timeoutMs = 0) {
+  ui::longText(title, msg, timeoutMs);
+}
+
+// What the countdown starts: the default profile, unless another one's data
+// couldn't be saved. Then only that one can start, and it should, or a node
+// nobody is looking at would stay in the menu.
+static Profile* countdownProfile() {
+  const LauncherState& st = store::state();
+  return store::findProfile(st.anyUnsaved() ? st.loaded : st.last);
+}
 
 // --- menu -----------------------------------------------------------------------
 
@@ -93,6 +103,7 @@ static void runMenu(bool autoboot) {
   for (;;) {
     auto& profiles = store::profiles();
     const LauncherState& st = store::state();
+    Profile* def = countdownProfile();
 
     std::vector<ui::MenuItem> items;
     std::vector<int> map;  // item index -> profile index or ITEM_*
@@ -105,7 +116,7 @@ static void runMenu(bool autoboot) {
       it.detail = p.blocked ? "Can't start: see Wi-Fi"
                             : store::familyLabel(p.family) + (fi ? " " + fi->version : String(""));
       it.badge = p.blocked ? '!' : (p.id == st.last ? '*' : 0);
-      if (p.id == st.last) sel = items.size();
+      if (def && p.id == def->id) sel = items.size();
       items.push_back(it);
       map.push_back(i);
     }
@@ -114,7 +125,6 @@ static void runMenu(bool autoboot) {
     items.push_back({"Wi-Fi mode", "Manage in a browser", 0});
     map.push_back(ITEM_WIFI);
 
-    Profile* def = store::findProfile(st.last);
     bool counting = autoboot && def && !def->blocked;
     uint32_t start = millis();
     int chosen = ITEM_NONE;
@@ -153,7 +163,7 @@ static void runMenu(bool autoboot) {
 // USB drive mode, a hold opens Wi-Fi mode. With nothing to start, or after a
 // start failed, Wi-Fi mode (the page shows why a profile can't start).
 static void runHeadless() {
-  Profile* def = store::findProfile(store::state().last);
+  Profile* def = countdownProfile();
   if (!def || launcher::cantStart(*def).length()) webmode::run();
   ui::waitRelease();
   for (uint32_t start = millis(); millis() - start < AUTOBOOT_MS; delay(15)) {
@@ -181,7 +191,8 @@ void setup() {
     ui::longText("MeshBoot", String("The launcher restarted after ") + why +
                                  (*where ? String(", while: ") + where : String("")) +
                                  ". Nothing was lost. If this keeps happening, note what you "
-                                 "were doing and report it, including the \"while\" part.");
+                                 "were doing and report it, including the \"while\" part.",
+                 NOTICE_MS);
   }
   asm volatile("" ::"r"(kVersionTag));  // keep the tag in the binary
   log_w("MeshBoot %s on %s%s", MESHBOOT_VERSION, board::name(), ui::headless() ? " (headless)" : "");
@@ -202,7 +213,8 @@ void setup() {
          "Couldn't save data for \"" + (p ? p->name : String("?")) + "\" (" +
              launcher::checkInError() +
              "). Nothing is lost: it stays on the device, but only that profile can start "
-             "until this is fixed. Free space by deleting a profile in Wi-Fi or USB mode.");
+             "until this is fixed. Free space by deleting a profile in Wi-Fi or USB mode.",
+         NOTICE_MS);
   }
   ws::releasePristine();
 

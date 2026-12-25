@@ -18,7 +18,7 @@ static constexpr uint32_t MAX_PRISTINE = 4;
 // A snapshot file: this header, a bitmap of which units are stored, then the
 // stored units in order. Units not stored are erased (0xFF) on restore.
 struct __attribute__((packed)) SnapHeader {
-  char magic[4];          // "MBS1" once complete
+  char magic[4];          // "MBS1"
   uint32_t partSize;
   uint32_t unitSize;      // 256, or 4096 in older snapshots
   uint32_t units;         // partSize / unitSize
@@ -134,8 +134,8 @@ static bool readSector(const esp_partition_t* p, const uint8_t* pristine, uint32
 // blocks are live (MeshBoot's own read-only littlefs, see vendor/mblfs.h) and
 // keep only those, after checking that the filesystem still reads back with
 // the other blocks erased. Free blocks come back erased on restore, which
-// LittleFS is fine with. Anything else (NVS, SPIFFS, FAT...) keeps every
-// non-empty page.
+// LittleFS is fine with. SPIFFS has its own version of this, further down.
+// Anything else (NVS, FAT...) keeps every non-empty page.
 
 struct LfsCtx {
   const esp_partition_t* part;
@@ -253,6 +253,54 @@ static bool littlefsUsed(const esp_partition_t* p, const uint8_t* pristine,
   return ok;
 }
 
+// SPIFFS (MeshCore) marks deleted pages in a block's lookup table and only
+// erases the block when it needs the room, so on a node that rewrites its
+// files the partition fills up with dead pages until nearly all 1.5 MB are
+// non-empty. SPIFFS never reads a page its lookup table calls deleted, so
+// their contents needn't be saved; and a block with no live page at all is
+// saved as its own garbage collector would leave it, erased.
+//
+// Geometry is the one ESP-IDF's spiffs component always uses: 4 KB blocks of
+// 16 pages. Page 0 is the lookup table: a uint16 per page 1..15 (0 = deleted,
+// 0xFFFF = free, else the object it belongs to), with a magic number and the
+// block's erase count in the last 4 bytes.
+
+static bool spiffsBlock(const uint8_t* page0, uint32_t block, uint32_t blocks) {
+  uint16_t magic;
+  memcpy(&magic, page0 + PAGE - 4, 2);
+  return magic == (uint16_t)(0x20140529u ^ PAGE ^ (blocks - block));
+}
+
+// Like SPIFFS itself, accept one block without the magic: a reset can hit in
+// the middle of an erase. That block is saved exactly as it is.
+static bool isSpiffs(const esp_partition_t* p, const uint8_t* pristine) {
+  const uint32_t blocks = p->size / SECTOR;
+  uint32_t bad = 0;
+  for (uint32_t b = 0; b < blocks; b++) {
+    if (pristine)
+      memcpy(s_buf2, pristine + b * SECTOR, PAGE);
+    else if (esp_partition_read(p, b * SECTOR, s_buf2, PAGE) != ESP_OK)
+      return false;
+    if (!spiffsBlock(s_buf2, b, blocks) && ++bad > 1) return false;
+  }
+  return blocks > 1;
+}
+
+static void dropDeadPages(uint8_t* blk) {
+  const uint32_t files = SECTOR / PAGE - 1;
+  uint16_t lut[files];
+  memcpy(lut, blk, sizeof(lut));
+  bool anyLive = false;
+  for (uint16_t id : lut) anyLive |= id != 0 && id != 0xFFFF;
+  if (!anyLive) {
+    memset(blk, 0xFF, sizeof(lut));
+    memset(blk + PAGE, 0xFF, SECTOR - PAGE);
+    return;
+  }
+  for (uint32_t i = 0; i < files; i++)
+    if (lut[i] == 0) memset(blk + (i + 1) * PAGE, 0xFF, PAGE);
+}
+
 // --- save -------------------------------------------------------------------
 
 static String s_lastError;
@@ -270,7 +318,14 @@ bool save(const esp_partition_t* p, const String& path, const Progress& cb) {
   const uint32_t per = SECTOR / PAGE;
 
   std::vector<uint8_t> live((sectors + 7) / 8, 0);
-  bool isLfs = littlefsUsed(p, pristine, live);
+  const bool isLfs = littlefsUsed(p, pristine, live);
+  const bool spiffs = !isLfs && isSpiffs(p, pristine);
+  // One sector as it will be stored; both passes must see the same bytes.
+  auto loadSector = [&](uint32_t s) {
+    if (!readSector(p, pristine, s, s_buf)) return false;
+    if (spiffs && spiffsBlock(s_buf, s, sectors)) dropDeadPages(s_buf);
+    return true;
+  };
 
   SnapHeader h{};
   memcpy(h.magic, "MBS1", 4);
@@ -287,7 +342,7 @@ bool save(const esp_partition_t* p, const String& path, const Progress& cb) {
   mbedtls_sha256_starts(&sha, 0);
   for (uint32_t s = 0; s < sectors; s++) {
     if (isLfs && !hasBit(live, s)) continue;
-    if (!readSector(p, pristine, s, s_buf)) {
+    if (!loadSector(s)) {
       mbedtls_sha256_free(&sha);
       s_lastError = "flash read error";
       return false;
@@ -330,6 +385,9 @@ bool save(const esp_partition_t* p, const String& path, const Progress& cb) {
   const size_t need = snapBytes(h);
   const size_t reserve = 64 * 1024;
   const size_t freeNow = LittleFS.totalBytes() - LittleFS.usedBytes();
+  log_w("save %s (%s): %u KB, store has %u KB free + %u KB old copy", p->label,
+        isLfs ? "LittleFS" : spiffs ? "SPIFFS" : "raw", (unsigned)(need / 1024),
+        (unsigned)(freeNow / 1024), (unsigned)(oldSize / 1024));
   if (need + reserve > freeNow + oldSize) {
     s_lastError = "storage full";
     return false;
@@ -341,22 +399,27 @@ bool save(const esp_partition_t* p, const String& path, const Progress& cb) {
     s_lastError = "can't create file";
     return false;
   }
-  // Written with a placeholder magic that is only completed once every byte
-  // is in: a file cut short can never pass for a finished snapshot.
-  SnapHeader draft = h;
-  memcpy(draft.magic, "MBS-", 4);
-  bool ok = f.write(reinterpret_cast<uint8_t*>(&draft), sizeof(draft)) == sizeof(draft) &&
+  // Strictly front to back. Going back to patch the header would make LittleFS
+  // copy the whole file to new blocks while the first copy still counts as
+  // used, so the save would need twice the room checked for above. Nothing is
+  // lost by writing the final header first: LittleFS only commits the file
+  // when it is closed, and the size and SHA-256 are checked before any use.
+  bool ok = f.write(reinterpret_cast<uint8_t*>(&h), sizeof(h)) == sizeof(h) &&
             f.write(bitmap.data(), bitmapLen) == bitmapLen;
   for (uint32_t s = 0; ok && s < sectors; s++) {
     bool any = false;
     for (uint32_t k = 0; k < per; k++) any |= hasBit(bitmap, s * per + k);
     if (!any) continue;
-    ok = readSector(p, pristine, s, s_buf);
-    for (uint32_t k = 0; ok && k < per; k++)
-      if (hasBit(bitmap, s * per + k)) ok = f.write(s_buf + k * PAGE, PAGE) == PAGE;
+    if (!(ok = loadSector(s))) break;
+    size_t n = 0;  // stored pages, packed to the front of the buffer
+    for (uint32_t k = 0; k < per; k++) {
+      if (!hasBit(bitmap, s * per + k)) continue;
+      memmove(s_buf + n, s_buf + k * PAGE, PAGE);
+      n += PAGE;
+    }
+    ok = f.write(s_buf, n) == n;
     if (cb && (s % 16 == 0)) cb(50 + s * 50 / sectors);
   }
-  ok = ok && f.seek(0) && f.write(reinterpret_cast<uint8_t*>(&h), sizeof(h)) == sizeof(h);
   f.close();
   if (ok) {
     File chk = LittleFS.open(path, "r");
@@ -365,7 +428,9 @@ bool save(const esp_partition_t* p, const String& path, const Progress& cb) {
   }
   if (!ok) {
     LittleFS.remove(path);  // a partial snapshot must never be restored
-    s_lastError = "write failed (storage full?)";
+    s_lastError = "write failed";
+    log_w("save %s failed: store has %u of %u KB used", p->label,
+          (unsigned)(LittleFS.usedBytes() / 1024), (unsigned)(LittleFS.totalBytes() / 1024));
     return false;
   }
   if (cb) cb(100);

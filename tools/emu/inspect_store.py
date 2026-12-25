@@ -11,8 +11,8 @@ profile's saved data as plain partition images, one directory per profile.
 Prints state.json, slots.json and every profile with its snapshot sizes.
 --verify rebuilds what a restore of that profile would write to a partition
 (sparse image -> full partition, dropped sectors erased) and compares it to
-an expected image; for LittleFS it compares the files instead, since dropped
-stale blocks legitimately differ. Needs: pip install littlefs-python
+an expected image; for LittleFS it compares the files instead, and for SPIFFS
+the pages that aren't deleted, since dropped stale data legitimately differs. Needs: pip install littlefs-python
 """
 import argparse, hashlib, json, os, struct, sys
 try:
@@ -45,6 +45,35 @@ def unsparse(blob):
             out[i * ss:(i + 1) * ss] = blob[pos:pos + ss]
             pos += ss
     return bytes(out), ne, n
+
+
+def spiffs_magic_ok(img, b):
+    magic = struct.unpack_from("<H", img, b * 4096 + 252)[0]
+    return magic == (0x20140529 ^ 256 ^ (len(img) // 4096 - b)) & 0xFFFF
+
+
+def is_spiffs(img):
+    """Like isSpiffs() in workspace.cpp: one block may lack its magic number."""
+    return sum(not spiffs_magic_ok(img, b) for b in range(len(img) // 4096)) <= 1
+
+
+def spiffs_reduce(img):
+    """What the launcher saves of a SPIFFS partition: the contents of deleted
+    pages dropped, blocks with no live page erased. Mirrors dropDeadPages()."""
+    out = bytearray(img)
+    for b in range(len(img) // 4096):
+        if not spiffs_magic_ok(img, b):
+            continue
+        o = b * 4096
+        lut = struct.unpack_from("<15H", img, o)
+        if all(x in (0, 0xFFFF) for x in lut):
+            out[o:o + 30] = b"\xff" * 30
+            out[o + 256:o + 4096] = b"\xff" * 3840
+            continue
+        for i, x in enumerate(lut):
+            if x == 0:
+                out[o + (i + 1) * 256:o + (i + 2) * 256] = b"\xff" * 256
+    return bytes(out)
 
 
 def lfs_files(buf, blocks):
@@ -105,6 +134,8 @@ def main():
             if want[8:16] == b"littlefs" or want[4096 + 8:4096 + 16] == b"littlefs":
                 same = lfs_files(got, psize // 4096) == lfs_files(want, psize // 4096)
                 how = "files"
+            elif is_spiffs(want):
+                same, how = got == spiffs_reduce(want), "live pages"
             else:
                 same, how = got == want, "bytes"
             print(f"verify {part}: kept {kept}/{total} units, {how} {'MATCH' if same else 'DIFFER'}")

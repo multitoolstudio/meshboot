@@ -38,7 +38,12 @@ static bool writeJsonAtomic(const String& path, JsonDocument& doc) {
   if (!f) return false;
   size_t n = serializeJson(doc, f);
   f.close();
-  if (n == 0) {
+  // A full store shows up as a short file, not as an error from the calls
+  // above; it must never replace a good one.
+  File chk = LittleFS.open(tmp, "r");
+  const bool whole = n > 0 && n == measureJson(doc) && chk && chk.size() == n;
+  if (chk) chk.close();
+  if (!whole) {
     LittleFS.remove(tmp);
     return false;
   }

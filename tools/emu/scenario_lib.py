@@ -10,10 +10,10 @@ except ImportError:
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_image import csv_of, layout  # noqa
-from inspect_store import unsparse, lfs_files
+from inspect_store import spiffs_reduce, unsparse, lfs_files
 
 __all__ = ["PARTS", "QEMU", "Store", "check", "legacy", "lfs_files", "otadata_target", "part",
-           "put_part", "run", "unsparse"]
+           "put_part", "run", "spiffs_reduce", "unsparse"]
 
 PARTS = layout(csv_of("tbeam1w"))
 QEMU = os.environ.get("QEMU", "qemu-system-xtensa")

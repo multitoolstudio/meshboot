@@ -1,6 +1,6 @@
 #pragma once
 
-#define MESHBOOT_VERSION "1.0.0"
+#define MESHBOOT_VERSION "1.0.1"
 
 // Board pins are not compiled in: they come from the board descriptor that
 // update.sh writes (boards/*.json, read by board.cpp).
@@ -17,6 +17,7 @@
 // Behaviour
 // ---------------------------------------------------------------------------
 #define AUTOBOOT_MS         5000   // countdown before booting the last profile
+#define NOTICE_MS           30000  // start-up notices close by themselves after this
 #define LONG_PRESS_MS       700    // hold at least this long to select
 #define AP_SSID_PREFIX      "MeshBoot-"
 // Only for a board with neither a display nor a descriptor (i.e. not

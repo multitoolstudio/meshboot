@@ -78,10 +78,11 @@ Btn poll() {
   return Btn::None;
 }
 
-Btn waitButton() {
-  for (;;) {
+Btn waitButton(uint32_t timeoutMs) {
+  for (uint32_t start = millis();;) {
     Btn b = poll();
     if (b != Btn::None) return b;
+    if (timeoutMs && !s_down && millis() - start >= timeoutMs) return Btn::None;
     delay(10);
   }
 }
@@ -214,7 +215,7 @@ static std::vector<String> wrap(const String& text) {
   return out;
 }
 
-void longText(const String& title, const String& text) {
+void longText(const String& title, const String& text, uint32_t timeoutMs) {
   if (!s_oled) {
     log_w("%s: %s", title.c_str(), text.c_str());
     return;
@@ -231,8 +232,8 @@ void longText(const String& title, const String& text) {
     s_oled->drawHLine(0, 54, 128);
     s_oled->drawStr(0, 55, pages > 1 ? "Press:more  Hold:done" : "Hold: done");
     s_oled->sendBuffer();
-    Btn b = waitButton();
-    if (b == Btn::Long) break;
+    Btn b = waitButton(timeoutMs);
+    if (b != Btn::Short) break;  // held, or timed out
     page = (page + 1) % pages;
   }
   waitRelease();

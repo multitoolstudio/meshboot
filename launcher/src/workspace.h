@@ -30,8 +30,8 @@ std::vector<const esp_partition_t*> partitions();
 
 // Save partition `p` into `path` (sparse image). For LittleFS partitions only
 // the filesystem's live blocks are kept (after checking that the filesystem
-// still reads back without the dropped blocks); otherwise every non-empty
-// page. If the file already holds this exact, complete snapshot it is left
+// still reads back without the dropped blocks); for SPIFFS, pages it has
+// deleted are left out; otherwise every non-empty page is kept. If the file already holds this exact, complete snapshot it is left
 // alone. The old file is replaced in place (no temporary copy), so the caller
 // must keep the workspace intact until save() succeeds. Returns false on error.
 bool save(const esp_partition_t* p, const String& path, const Progress& cb = nullptr);

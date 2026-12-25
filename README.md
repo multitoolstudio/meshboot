@@ -299,14 +299,15 @@ unchanged data is not rewritten. For LittleFS data areas, which Meshtastic
 uses, only the blocks the filesystem is actually using are saved, found with a
 read-only look at the filesystem and checked by reading every file back. Stale
 blocks LittleFS left behind come back erased, which LittleFS expects. MeshCore
-uses SPIFFS, which is saved page by page exactly as it is: a fresh MeshCore
-profile costs about 100 KB, and files it deletes still take space until SPIFFS
-reclaims them. Every snapshot carries a SHA-256 that is checked before anything
-is restored, so a damaged snapshot is refused rather than loaded. A snapshot
+uses SPIFFS, which keeps deleted pages around until it needs the room; their
+contents are not saved, and blocks holding nothing else come back erased. A
+MeshCore profile costs about 100 KB plus its files. Every snapshot carries a
+SHA-256 that is checked before anything is restored, so a damaged snapshot is refused rather than loaded. A snapshot
 replaces the previous one in place, after a space check, so no extra room is
 needed while saving. The web page shows each profile's saved size. If the store
 fills up, the launcher keeps the unsaved data in place and only lets you start
-that profile until you delete something.
+that profile until you delete something. The notice about it closes by itself
+after 30 seconds and that profile starts, so an unattended node keeps running.
 
 ## Never do these on a MeshBoot board
 
@@ -331,7 +332,7 @@ touching profiles, as long as the partition table survived.
 | Screen says "Can't read profiles" | The launcher found its profile store unreadable and changed nothing. Back up, then `tools/update.sh reset-store` erases the saved profiles only. At the next start the firmware in the slots becomes profiles again, and the first one keeps the data live on the board. |
 | The menu never appears, but a profile starts anyway | The board is running headless: its descriptor is missing or does not match the chip, or the display does not answer. Open Wi-Fi mode, where the page says which. |
 | A profile shows `!` and will not start | Wi-Fi mode gives the reason: firmware missing, a slot changed behind the launcher's back, or data from another profile that could not be saved. |
-| "Storage full" when saving a profile | The profile store is full. Delete a profile in Wi-Fi or USB drive mode. The unsaved data stays on the device meanwhile, and only that profile can start until there is room. |
+| "Storage full" when saving a profile | Launchers before 1.0.1 needed twice the room to save and kept deleted MeshCore data, so update first: `tools/update.sh launcher`. `tools/diagnose.py backup.bin` shows what takes the space. Otherwise the profile store is full. Delete a profile in Wi-Fi or USB drive mode. The unsaved data stays on the device meanwhile, and only that profile can start until there is room. |
 | A firmware file is refused | `tools/update.sh inspect file.bin` says why: wrong chip, QIO flash mode, not an ESP32 image, or a family that does not match the profile. |
 | The crash notice names a step after a restart | The launcher restarted itself and recovered. The "while:" text is the step it was on, which is what to report. |
 | Bluetooth will not connect after switching profiles | Expected. Forget the device on the phone and pair again, as described above. |
