@@ -3,5 +3,9 @@ bootloader/work/
 __pycache__/
 /release
 
+# Local backups and generated archives
+*.bak.*
+*.zip
+
 # Notes for AI agents: kept locally, not published
 AGENTS/
