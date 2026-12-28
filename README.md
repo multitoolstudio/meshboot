@@ -27,8 +27,9 @@ is a small descriptor that `update.sh` writes to the device:
 | Board | Descriptor | Status |
 |---|---|---|
 | LilyGO T-Beam 1W | `tbeam-1w` | verified on hardware |
-| Heltec WiFi LoRa 32 V4 and V4-R8 | `heltec-v4`, `heltec-v4-r8` | from Meshtastic's pin maps, not yet run on hardware |
+| Heltec WiFi LoRa 32 V4 and V4-R8 | `heltec-v4`, `heltec-v4-r8` | from Meshtastic's pin maps; launcher not yet run on hardware |
 | any other ESP32-S3 board with 16 MB flash | `esp32s3-generic` | headless: drives no pins at all |
+| Station G3 | `station-g3` | verified on hardware |
 
 MeshBoot is an independent project and is not affiliated with or endorsed by
 Meshtastic LLC, the MeshCore project or the Reticulum project. "Meshtastic" is
@@ -36,6 +37,7 @@ a registered trademark of Meshtastic LLC.
 
 ## Contents
 
+- [Validation status](#validation-status)
 - [Requirements](#requirements)
 - [Install](#install)
 - [First run](#first-run)
@@ -51,6 +53,12 @@ a registered trademark of Meshtastic LLC.
 - [Building from source](#building-from-source)
 - [License](#license)
 - [AI Disclosure](#ai-disclosure)
+
+## Validation status
+
+- MeshBoot 1.0.1 has been validated on the LilyGO T-Beam 1W.
+- MeshBoot is confirmed working on Station G3 hardware.
+- The web flasher has also been reported working on all listed hardware.
 
 ## Requirements
 
