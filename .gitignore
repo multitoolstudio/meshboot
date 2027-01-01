@@ -1,4 +1,4 @@
-launcher/.pio/
+.pio/
 bootloader/work/
 __pycache__/
 /release

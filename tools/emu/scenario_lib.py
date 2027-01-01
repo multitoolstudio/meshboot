@@ -32,7 +32,7 @@ def put_part(img, name, data):
         f.write(data + b"\xff" * (size - len(data)))
 
 
-def run(img, log, secs=280, restarts=2):
+def run(img, log, secs=280, restarts=2, until=None):
     """Boot until the chip has reset `restarts`-1 times after power-on (i.e. the
     launcher handed over to a firmware), or `secs` elapse.
 
@@ -52,6 +52,9 @@ def run(img, log, secs=280, restarts=2):
         txt = open(log, "rb").read().decode("latin1") if os.path.exists(log) else ""
         if len(re.findall(r"rst:0x", txt)) >= restarts:  # stop before the firmware runs
             why = "restart"
+            break
+        if until and until in txt:
+            why = "until"
             break
         if "SELFTEST done" in txt:
             why = "selftest"
@@ -73,7 +76,7 @@ class Store:
         off, size = PARTS["lstore"]
         self.buf = bytearray(open(img, "rb").read()[off:off + size])
         self.fs = LittleFS(block_size=4096, block_count=size // 4096, read_size=128,
-                           prog_size=128, lookahead_size=128, mount=False)
+                           prog_size=128, cache_size=512, lookahead_size=128, mount=False)
         self.fs.context.buffer = self.buf
         self.fs.mount()
 

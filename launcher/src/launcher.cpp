@@ -5,6 +5,7 @@
 #include <esp_ota_ops.h>
 #include <nvs_flash.h>
 
+#include "btaddr.h"
 #include "store.h"
 #include "ui.h"
 #include "workspace.h"
@@ -133,6 +134,16 @@ String bootProfile(const String& key) {
   if (why.length()) return why;
   const esp_partition_t* app = store::slotPartition(p->slot);
   LauncherState& st = store::state();
+
+  // Profiles that share a slot take turns with its Bluetooth address. If that
+  // can't be changed the profile still starts, and only the pairing suffers.
+  FwInfo* fw = store::slotInfo(p->slot);
+  if (fw && fw->bt > 0) {
+    ui::progress(p->name, "Bluetooth address", 0);
+    String err;
+    if (!btaddr::apply(*fw, btaddr::numberOf(*p), err)) log_e("Bluetooth address: %s", err.c_str());
+  }
+  mark("boot: prepare");
 
   // The launcher itself never uses NVS after this point; release it so the
   // raw restore below can't be undone by a cached write.

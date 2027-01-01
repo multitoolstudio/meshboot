@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "board.h"
+#include "btaddr.h"
 #include "config.h"
 #include "launcher.h"
 #include "store.h"
@@ -168,6 +169,9 @@ bool inspect(ImageSource& src, ImageInfo& info, const Progress& cb) {
   // One pass over the image: SHA-256 + family fingerprint.
   int scores[kFamilyCount] = {0};
   int markers = 0;
+  int bluetooth = 0, codes = 0;
+  uint8_t code[2 * btaddr::PATTERN];  // the seam between two chunks, before lower-casing
+  size_t codeKept = 0;
   const size_t CARRY = 32;
   size_t carry = 0;
   mbedtls_sha256_context sha;
@@ -182,10 +186,25 @@ bool inspect(ImageSource& src, ImageInfo& info, const Progress& cb) {
     }
     mbedtls_sha256_update(&sha, s_chunk + carry, n);
     size_t len = carry + n;
+    // Where the Bluetooth address is set: across the seam, then in this chunk
+    const size_t head = min<size_t>(n, btaddr::PATTERN - 1);
+    memcpy(code + codeKept, s_chunk + carry, head);
+    int at = btaddr::find(code, codeKept + head, 0);
+    if (at >= 0) {
+      codes++;
+      info.bt = done - codeKept + at;
+    }
+    for (int from = 0; (at = btaddr::find(s_chunk + carry, n, from)) >= 0; from = at) {
+      codes++;
+      info.bt = done + at;
+    }
+    codeKept = min<size_t>(n, btaddr::PATTERN - 1);
+    memcpy(code, s_chunk + len - codeKept, codeKept);
     // All matching is case-insensitive (the carried bytes are already lower).
     for (size_t i = carry; i < len; i++)
       if (s_chunk[i] >= 'A' && s_chunk[i] <= 'Z') s_chunk[i] += 32;
     markers += countToken(s_chunk, len, carry, LAUNCHER_MARKER);
+    bluetooth += countToken(s_chunk, len, carry, "ble_init");  // ESP-IDF's controller driver
     for (int f = 0; f < kFamilyCount; f++)
       for (const Token& t : kFamilies[f].tokens)
         if (t.text) scores[f] += t.weight * countToken(s_chunk, len, carry, t.text);
@@ -200,6 +219,20 @@ bool inspect(ImageSource& src, ImageInfo& info, const Progress& cb) {
   info.sha = hex(digest, 32);
   // The marker only exists in the launcher binary itself.
   info.isLauncher = markers > 0;
+  // A repeater may contain that code too, but no Bluetooth to use it.
+  if (!bluetooth)
+    info.bt = btaddr::NO_BLUETOOTH;
+  else if (codes != 1 || hdr[23] != 1)
+    info.bt = btaddr::NOT_FOUND;
+  if (info.bt > 0) {
+    uint8_t b;
+    if (!src.read(info.offset + info.bt, &b, 1)) {
+      info.error = "Could not read firmware file.";
+      return false;
+    }
+    if (b >> 4 != btaddr::STOCK)  // from a slot or a backup, with a number of its own
+      info.sha = btaddr::stockSha(src, info.offset, info.length, info.bt);
+  }
 
   int best = -1, bestScore = 0, second = 0;
   for (int f = 0; f < kFamilyCount; f++) {
@@ -335,7 +368,9 @@ static bool writeImage(ImageSource& src, const ImageInfo& info, const esp_partit
   }
   launcher::mark("install: verify");
   if (cb) cb("Verifying", 100);
-  if (shaOfPartition(part, info.length) != info.sha) {
+  PartitionSource written(part);
+  if ((info.bt > 0 ? btaddr::stockSha(written, 0, info.length, info.bt)
+                   : shaOfPartition(part, info.length)) != info.sha) {
     err = "Firmware read back differently than written. Try again.";
     return false;
   }
@@ -415,8 +450,7 @@ InstallResult install(ImageSource& src, const InstallRequest& req, const Progres
   String chosen;
   bool needWrite = true;
   for (auto& s : store::slots()) {
-    if (s.sha == info.sha && s.length == info.length &&
-        shaOfPartition(store::slotPartition(s.slot), s.length) == info.sha) {
+    if (s.sha == info.sha && s.length == info.length && btaddr::stockSha(s) == info.sha) {
       chosen = s.slot;
       needWrite = false;
       break;
@@ -481,6 +515,7 @@ InstallResult install(ImageSource& src, const InstallRequest& req, const Progres
   fi.version = displayVersion(req.sourceName, info.version);
   fi.project = info.project;
   fi.source = req.sourceName;
+  fi.bt = info.bt;
   putSlotInfo(fi);
 
   Profile* p = target;
@@ -499,6 +534,7 @@ InstallResult install(ImageSource& src, const InstallRequest& req, const Progres
   p->slot = chosen;
   p->blocked = false;
   p->note = "";
+  btaddr::assign(*p);
   bool saved = store::saveProfile(*p) && store::saveSlots();
   store::gcSlots();
   if (!saved) {
@@ -514,6 +550,11 @@ InstallResult install(ImageSource& src, const InstallRequest& req, const Progres
               store::familyLabel(info.family) + (fi.version.length() ? " " + fi.version : "") +
               (needWrite ? "" : " (already installed, shared)") + ".";
   if (info.merged) r.message += " (App extracted from a full-flash image.)";
+  if (info.bt == btaddr::NOT_FOUND)
+    r.message += " MeshBoot can't give this firmware a Bluetooth address of its own, so the phone "
+                 "has to forget the device when you switch to or from it.";
+  else if (!target && info.bt > 0)
+    r.message += " It has its own Bluetooth address: pair it with your phone as a new device.";
   if (info.family == "rnode")
     r.message += " Boot it, then run rnodeconf to set the firmware hash.";
   if (boardWarn.length()) r.message += " WARNING: " + boardWarn;
@@ -537,6 +578,7 @@ InstallResult newProfileFromSlot(const String& slotLabel, const String& name) {
   p.family = fi->family;
   p.slot = slotLabel;
   p.created = nextCreated();
+  btaddr::assign(p);
   store::profiles().push_back(p);
   store::saveProfile(p);
   r.ok = true;
@@ -563,6 +605,7 @@ int adoptExisting() {
     fi.version = displayVersion("", info.version);
     fi.project = info.project;
     fi.source = "(imported)";
+    fi.bt = info.bt;
     putSlotInfo(fi);
 
     Profile p;
@@ -571,6 +614,15 @@ int adoptExisting() {
     p.family = info.family;
     p.slot = part->label;
     p.created = nextCreated();
+    if (info.bt > 0) {
+      // Firmware that has run here before keeps the address it had, if it can
+      uint8_t b = 0;
+      src.read(info.bt, &b, 1);
+      p.bt = b >> 4;
+      for (auto& o : store::profiles())
+        if (o.bt == p.bt) p.bt = 0;
+      btaddr::assign(p);
+    }
     store::profiles().push_back(p);
     store::saveProfile(p);
     if (made == 0) {
@@ -618,7 +670,7 @@ void reconcileSlots(const Progress& cb) {
       blockUsers(s.slot, "Firmware slot no longer exists (partition layout changed).");
       continue;
     }
-    if (shaOfPartition(part, s.length) == s.sha) {
+    if (btaddr::stockSha(s) == s.sha) {
       // Contents are as recorded: clear any block that reconcile itself set.
       for (auto& p : store::profiles()) {
         if (p.slot == s.slot && p.blocked && p.note.startsWith("Slot contents")) {
@@ -638,6 +690,7 @@ void reconcileSlots(const Progress& cb) {
       s.version = displayVersion("", info.version);
       s.project = info.project;
       s.source = "(flashed directly)";
+      s.bt = info.bt;
       unblockUsers(s.slot, "Firmware was replaced outside the launcher.");
     } else {
       String what = info.ok ? store::familyLabel(info.family) + " firmware" : "an invalid image";

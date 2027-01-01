@@ -72,6 +72,7 @@ bool saveState() {
   JsonArray u = d["unsaved"].to<JsonArray>();
   for (auto& l : s_state.unsaved) u.add(l);
   d["boots"] = s_state.bootCounter;
+  d["btNext"] = s_state.btNext;
   return writeJsonAtomic("/state.json", d);
 }
 
@@ -87,6 +88,7 @@ bool saveSlots() {
     o["version"] = s.version;
     o["project"] = s.project;
     o["source"] = s.source;
+    if (s.bt != -1) o["bt"] = s.bt;
   }
   return writeJsonAtomic("/slots.json", d);
 }
@@ -101,6 +103,7 @@ bool saveProfile(const Profile& p) {
   d["slot"] = p.slot;
   d["created"] = p.created;
   d["lastUsed"] = p.lastUsed;
+  d["bt"] = p.bt;
   d["blocked"] = p.blocked;
   d["note"] = p.note;
   JsonArray sv = d["saved"].to<JsonArray>();
@@ -124,6 +127,7 @@ bool load() {
       for (JsonVariant v : d["unsaved"].as<JsonArray>()) s_state.unsaved.push_back(v.as<String>());
     }
     s_state.bootCounter = d["boots"] | 0;
+    s_state.btNext = d["btNext"] | 0;
   }
 
   d.clear();
@@ -137,6 +141,7 @@ bool load() {
       s.version = o["version"] | "";
       s.project = o["project"] | "";
       s.source = o["source"] | "";
+      s.bt = o["bt"] | -1;
       if (s.slot.length()) s_slots.push_back(s);
     }
   }
@@ -157,6 +162,7 @@ bool load() {
       p.slot = pd["slot"] | "";
       p.created = pd["created"] | 0;
       p.lastUsed = pd["lastUsed"] | 0;
+      p.bt = pd["bt"] | 0;
       p.blocked = pd["blocked"] | false;
       p.note = pd["note"] | "";
       for (JsonVariant v : pd["saved"].as<JsonArray>()) p.saved.push_back(v.as<String>());

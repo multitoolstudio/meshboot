@@ -115,6 +115,7 @@ ${p.blocked?`<div class="note">${esc(p.note)}</div>`:""}</div>
 <div class="row"><input type="file" accept=".bin" id="f_${p.id}"><button data-act="update" data-id="${p.id}">Update firmware</button></div>
 <div class="row"><label class="chk"><input type="checkbox" id="x_${p.id}">Install even if unrecognised (custom firmware only)</label></div>
 <div class="row"><input type="text" id="n_${p.id}" value="${esc(p.name)}" maxlength="40" aria-label="Profile name"><button data-act="rename" data-id="${p.id}">Rename</button></div>
+${p.bluetooth=="own"||p.bluetooth=="stock"?`<div class="row"><label class="chk"><input type="checkbox" data-bt="${p.id}" ${p.bluetooth=="own"?"checked":""}>Own Bluetooth address, so the phone keeps its pairing when you switch profiles</label></div>`:""}
 <div class="row">${p.isDefault?"":`<button data-act="default" data-id="${p.id}">Start this at power-on</button>`}
 <button class="del" data-act="delete" data-id="${p.id}">Delete profile</button></div>
 </div></details>`;
@@ -170,6 +171,10 @@ document.addEventListener("click",e=>{
   case "delete":if(confirm(`Delete "${p.name}"?\n\nIts identity, contacts, channels and settings are erased and can't be recovered. Its firmware is removed too if no other profile uses it.`))
     run(()=>api("/api/delete?profile="+id));break;
   }
+});
+document.addEventListener("change",e=>{
+  const b=e.target.dataset.bt;if(!b||busy)return;
+  run(()=>api(`/api/bluetooth?profile=${b}&own=${e.target.checked?1:0}`));
 });
 $("newBtn").onclick=()=>{const f=$("newFile").files[0];if(!f){say("Choose a .bin file first.","err");return}
   run(()=>upload("mode=new&force="+($("newForce").checked?1:0)+"&name="+encodeURIComponent($("newName").value),f))};
