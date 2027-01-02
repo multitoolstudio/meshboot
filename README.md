@@ -60,7 +60,10 @@ a registered trademark of Meshtastic LLC.
 
 - MeshBoot 1.0.1 has been validated on the LilyGO T-Beam 1W.
 - MeshBoot is confirmed working on Station G3 hardware.
-- Bluetooth addresses per profile (1.1.0) have been tested in the emulator only.
+- Bluetooth addresses per profile (1.1.0) are confirmed working on hardware.
+- The `bigdata` layout, the Station G3 button and the longer wait for a display
+  (1.1.1) have been tested in the emulator or by comparison with Meshtastic's and
+  MeshCore's sources, not yet on hardware.
 - The web flasher has also been reported working on all listed hardware.
 
 ## Requirements
@@ -96,9 +99,10 @@ tools/update.sh bootstrap tbeam-1w --import old.bin
 The firmware goes into slot 0 and its `nvs` and `spiffs` partitions are copied
 byte for byte into the workspace. On the first start the launcher turns them
 into a profile called "Meshtastic (imported)". This works when the old
-partitions are the same size as MeshBoot's workspace. The T-Beam 1W layout
-matches Meshtastic's own T-Beam 1W layout exactly. If the sizes differ,
-`update.sh` stops before erasing anything, and the firmware's own export and
+partitions are the same size as MeshBoot's workspace, so with `--import`
+`update.sh` picks the layout that matches: `tbeam1w` for stock Meshtastic on the
+T-Beam 1W, `bigdata` for it on the Station G3, Heltec V4 and V4-R8. If no layout
+matches, it stops before erasing anything, and the firmware's own export and
 import is the way across.
 
 Later versions of the launcher go on with `tools/update.sh launcher`, which
@@ -134,8 +138,11 @@ is left as it was. "Force" exists for unrecognised firmware.
 
 | Button | Action |
 |---|---|
-| Short press (PRG / BOOT) | next item |
+| Short press | next item |
 | Hold (0.7 s) | select |
+
+The button is PRG on the Heltecs, BOOT on the T-Beam 1W and the user button on the
+Station G3. The boot button works on every board.
 
 At power-on the default profile, marked `*`, starts after a five second
 countdown. Any press stops the countdown. A `!` means the profile cannot start
@@ -317,14 +324,14 @@ back to the stock address.
 
 ## Layouts
 
-| | `4slot` (default) | `3slot` | `tbeam1w` (T-Beam 1W default) |
-|---|---|---|---|
-| Firmware slots | 4 x 2.5 MB | 3 x 3 MB | 3 x 2.5 MB |
-| Workspace spiffs | 1 MB | 1 MB | 1.5 MB (matches Meshtastic's) |
-| Saved profile data | 1 MB | 1.25 MB | 2.6 MB |
-| USB drive | 2.6 MB | 3.4 MB | 3 MB |
+| | `4slot` (default) | `3slot` | `tbeam1w` (T-Beam 1W default) | `bigdata` |
+|---|---|---|---|---|
+| Firmware slots | 4 x 2.5 MB | 3 x 3 MB | 3 x 2.5 MB | 3 x 2.5 MB |
+| Workspace spiffs | 1 MB | 1 MB | 1.5 MB (Meshtastic's on the T-Beam 1W) | 3.4 MB (Meshtastic's on the Station G3 and Heltecs) |
+| Saved profile data | 1 MB | 1.25 MB | 2.6 MB | 1.1 MB |
+| USB drive | 2.6 MB | 3.4 MB | 3 MB | 2.6 MB |
 
-Meshtastic's standard builds for these boards, around 2.1 MB, fit every layout.
+Meshtastic's standard builds for these boards, 2.1 to 2.4 MB, fit every layout.
 Meshtastic's Heltec TFT builds, around 3.5 MB, fit none. Changing layout means
 a fresh `bootstrap`.
 
@@ -365,6 +372,7 @@ touching profiles, as long as the partition table survived.
 |---|---|
 | Screen says "Can't read profiles" | The launcher found its profile store unreadable and changed nothing. Back up, then `tools/update.sh reset-store` erases the saved profiles only. At the next start the firmware in the slots becomes profiles again, and the first one keeps the data live on the board. |
 | The menu never appears, but a profile starts anyway | The board is running headless: its descriptor is missing or does not match the chip, or the display does not answer. Open Wi-Fi mode, where the page says which. |
+| The Station G3's button does nothing in the menu | Installed before 1.1.1, with the wrong button pin. Run `tools/update.sh board station-g3`, or Update on the web flasher. Profiles are kept. |
 | A profile shows `!` and will not start | Wi-Fi mode gives the reason: firmware missing, a slot changed behind the launcher's back, or data from another profile that could not be saved. |
 | "Storage full" when saving a profile | Launchers before 1.0.1 needed twice the room to save and kept deleted MeshCore data, so update first: `tools/update.sh launcher`. `tools/diagnose.py backup.bin` shows what takes the space. Otherwise the profile store is full. Delete a profile in Wi-Fi or USB drive mode. The unsaved data stays on the device meanwhile, and only that profile can start until there is room. |
 | A firmware file is refused | `tools/update.sh inspect file.bin` says why: wrong chip, QIO flash mode, not an ESP32 image, or a family that does not match the profile. |

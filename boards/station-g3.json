@@ -3,8 +3,8 @@
   "chip": "esp32s3",
   "psram": "octal",
   "layout": "4slot",
-  "button": {"pin": 0, "name": "BOOT"},
+  "button": {"pin": 38, "name": "USER"},
   "display": {"type": "sh1106", "sda": 5, "scl": 6},
   "match": ["stationg3"],
-  "source": "BQVoy Station G3 with the BQESP32V1M daughterboard, from its pinout card...; verified on hardware"
+  "source": "BQVoy Station G3 with the BQESP32V1M daughterboard, from its pinout card; button from Meshtastic (station_common.h) and MeshCore (station_g3_esp32)"
 }

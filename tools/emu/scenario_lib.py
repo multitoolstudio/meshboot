@@ -15,7 +15,7 @@ from inspect_store import spiffs_reduce, unsparse, lfs_files
 __all__ = ["PARTS", "QEMU", "Store", "check", "legacy", "lfs_files", "otadata_target", "part",
            "put_part", "run", "spiffs_reduce", "unsparse"]
 
-PARTS = layout(csv_of("tbeam1w"))
+PARTS = layout(csv_of(os.environ.get("LAYOUT", "tbeam1w")))  # LAYOUT=bigdata tests another one
 QEMU = os.environ.get("QEMU", "qemu-system-xtensa")
 
 

@@ -8,6 +8,8 @@ Run from a directory holding the fixtures, stages in order 1..8:
                spiffs = spiffs.bin (make_churned_fs.py; nvs from esp-idf-nvs-partition-gen)
   mc_spiffs.bin  a SPIFFS image (ESP-IDF spiffsgen.py 0x180000)
   QEMU=/path/to/qemu-system-xtensa python3 scenario.py N
+For another layout, build img.bin with it, make the data images that layout's
+spiffs size, and set LAYOUT (e.g. LAYOUT=bigdata, 0x360000).
 """
 import os, re, struct, sys
 from scenario_lib import (PARTS, Store, check, legacy, lfs_files, otadata_target, part,
@@ -41,7 +43,7 @@ if stage == 1:  # first start: import, save, then autoboot Meshtastic
     check(got == NVS0, "imported NVS saved byte-for-byte")
     got, kept, _ = unsparse(s.snap(M, "spiffs"))
     check(lfs_files(got, BLOCKS) == lfs_files(FS0, BLOCKS),
-          f"imported LittleFS saved: same files, {kept * 256 // 1024} KB of 1536 KB kept")
+          f"imported LittleFS saved: same files, {kept * 256 // 1024} KB of {BLOCKS * 4} KB kept")
     check(s.by_name("Meshtastic")["saved"] == ["nvs", "spiffs"], "profile records its saved data")
     check(why == "restart", "launcher handed over to a firmware")
     check(st["session"] == M and st["loaded"] == M, f"session/loaded = Meshtastic ({st})")
@@ -76,7 +78,7 @@ elif stage == 3:  # MeshCore "ran" (SPIFFS + NVS written); switch back to Meshta
     check(why == "restart", "handed over to Meshtastic")
     snap = s.snap(C, "spiffs")
     got, kept, _ = unsparse(snap)
-    check(got == MCFS, f"MeshCore SPIFFS snapshot byte-exact ({len(snap)//1024} KB for a 1.5 MB area)")
+    check(got == MCFS, f"MeshCore SPIFFS snapshot byte-exact ({len(snap)//1024} KB for a {BLOCKS * 4} KB area)")
     check(unsparse(s.snap(C, "nvs"))[0] == bytes(nvs_c), "MeshCore NVS saved")
     check(part(IMG, "nvs") == NVS0, "Meshtastic NVS restored byte-for-byte")
     check(lfs_files(part(IMG, "spiffs"), BLOCKS) == lfs_files(FS0, BLOCKS),
@@ -152,6 +154,6 @@ elif stage == 8:  # a long-used MeshCore: nearly every page holds deleted data
     check(why == "restart", "handed over to Meshtastic")
     check(s.state()["unsaved"] == [], "MeshCore's data was saved")
     check(unsparse(snap)[0] == spiffs_reduce(bytes(worn)),
-          f"every live page kept, {len(snap) // 1024} KB for a full 1.5 MB area")
+          f"every live page kept, {len(snap) // 1024} KB for a full {BLOCKS * 4} KB area")
 
 print(f"stage {stage}: {'OK' if not check.failed else str(check.failed) + ' FAILED'}")

@@ -13,7 +13,7 @@ Run the result with run_qemu.sh; read the launcher's store with inspect_store.py
 import argparse, json, os, sys, tempfile, subprocess
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-LAYOUTS = ("4slot", "3slot", "tbeam1w")
+LAYOUTS = ("4slot", "3slot", "tbeam1w", "bigdata")
 
 
 def layout_of(board=None, layout=None):

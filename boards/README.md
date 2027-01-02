@@ -10,8 +10,8 @@ device; nothing is compiled.
 | `name` | shown on the screen and web page |
 | `chip` | must be `esp32s3` |
 | `psram` | `octal`, `quad`, `none` or `any`; checked against the chip (octal PSRAM owns GPIO33-37) |
-| `layout` | default partition layout: `4slot`, `3slot` or `tbeam1w` (`launcher/partitions/`) |
-| `button` | `pin` (active low, pull-up) and `name` of the button the menu uses |
+| `layout` | default partition layout: `4slot`, `3slot`, `tbeam1w` or `bigdata` (`launcher/partitions/`) |
+| `button` | `pin` (active low, pull-up) and `name` of the button the menu uses; the boot button (GPIO0) always works as well |
 | `display` | optional: `type` (`ssd1306` or `sh1106`, 128x64), `sda`, `scl`, optional `rst` and `addr` (7-bit I2C address, default 60 = 0x3C) |
 | `power` | optional: pins driven at start, `{"pin": N, "level": 0/1}`: radio/PA enables off, display power on, fans off |
 | `match`, `reject` | optional: board names as they appear in firmware file names (lower case, letters and digits only); a file naming another board gets a warning |

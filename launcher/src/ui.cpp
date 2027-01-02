@@ -15,6 +15,13 @@ static constexpr int COLS = 21;  // 6x10 font on 128 px
 #define digitalRead(pin) HIGH
 #endif
 
+// The boot button always works too, so a board whose own button is somewhere
+// else (or whose descriptor has the wrong pin) can never be stuck in the menu.
+static constexpr int BOOT_PIN = 0;
+static bool pressed() {
+  return digitalRead(board::buttonPin()) == LOW || digitalRead(BOOT_PIN) == LOW;
+}
+
 static bool s_down = false;
 static bool s_longFired = false;
 static uint32_t s_downAt = 0;
@@ -23,9 +30,10 @@ static uint32_t s_lastChange = 0;
 bool headless() { return s_oled == nullptr; }
 
 void begin() {
+  pinMode(BOOT_PIN, INPUT_PULLUP);
   pinMode(board::buttonPin(), INPUT_PULLUP);
   // If the button is already held at start-up, don't treat it as a press.
-  s_down = digitalRead(board::buttonPin()) == LOW;
+  s_down = pressed();
   s_longFired = s_down;
 
   const board::Display& d = board::display();
@@ -40,8 +48,15 @@ void begin() {
     delay(10);
   }
   Wire.begin(d.sda, d.scl);
-  Wire.beginTransmission(d.addr);
-  bool present = Wire.endTransmission() == 0;
+  // A display on a switched supply (the Heltecs) can need a moment after its
+  // power comes on, so one unanswered call doesn't mean there isn't one.
+  bool present = false;
+  for (uint32_t start = millis(); !present;) {
+    Wire.beginTransmission(d.addr);
+    present = Wire.endTransmission() == 0;
+    if (present || millis() - start >= DISPLAY_WAIT_MS) break;
+    delay(20);
+  }
   Wire.end();
   if (!present) {
     log_w("headless: no display answers on I2C");
@@ -59,7 +74,7 @@ void begin() {
 }
 
 Btn poll() {
-  bool down = digitalRead(board::buttonPin()) == LOW;
+  bool down = pressed();
   uint32_t now = millis();
   if (down != s_down && now - s_lastChange > 30) {  // debounce
     s_lastChange = now;
@@ -88,7 +103,7 @@ Btn waitButton(uint32_t timeoutMs) {
 }
 
 void waitRelease() {
-  while (digitalRead(board::buttonPin()) == LOW) delay(10);
+  while (pressed()) delay(10);
   s_down = false;
   s_longFired = false;
 }

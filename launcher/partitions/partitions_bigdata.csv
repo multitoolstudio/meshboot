@@ -1,0 +1,19 @@
+# MeshBoot partition table - 16 MB, 3 firmware slots x 2.5 MB, large data area
+#
+# The workspace (nvs + spiffs) has exactly the sizes of Meshtastic's and
+# MeshCore's 16 MB layout (default_16MB.csv: nvs 0x5000, spiffs 0x360000), which
+# their Heltec V4, V4-R8 and Meshtastic Station G3 builds use. An existing
+# install on those boards can be imported with its identity, contacts and
+# settings intact (update.sh bootstrap <board> --layout bigdata --import backup.bin).
+# See partitions_4slot.csv for what each partition does.
+#
+# Name,   Type, SubType,  Offset,    Size
+nvs,      data, nvs,      0x9000,    0x5000
+otadata,  data, ota,      0xE000,    0x2000
+factory,  app,  factory,  0x10000,   0x150000
+slot0,    app,  ota_0,    0x160000,  0x280000
+slot1,    app,  ota_1,    0x3E0000,  0x280000
+slot2,    app,  ota_2,    0x660000,  0x280000
+spiffs,   data, spiffs,   0x8E0000,  0x360000
+lstore,   data, spiffs,   0xC40000,  0x120000
+drive,    data, fat,      0xD60000,  0x2A0000

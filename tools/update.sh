@@ -5,9 +5,11 @@
 #   update.sh bootstrap <board> [--layout L] [--import backup.bin | --no-backup]
 #                                       First install. ERASES THE WHOLE CHIP.
 #                                       <board>: a file in boards/ (update.sh boards)
-#                                       --layout: 4slot, 3slot or tbeam1w (default:
-#                                       the board's). Takes a full backup first
-#                                       unless given one (--import) or --no-backup.
+#                                       --layout: 4slot, 3slot, tbeam1w or bigdata
+#                                       (default: the board's, or with --import the
+#                                       one whose data area matches the backup).
+#                                       Takes a full backup first unless given one
+#                                       (--import) or --no-backup.
 #                                       --import carries over the firmware, identity
 #                                       and data from a backup of the old install.
 #   update.sh launcher                  Update the launcher only. Profiles are kept.
@@ -84,7 +86,7 @@ part_size() {
   awk -F, -v n="$2" '!/^#/ { gsub(/[ \t]/, ""); if ($1 == n) { print $5; exit } }' "$1"
 }
 
-LAYOUTS="4slot 3slot tbeam1w"
+LAYOUTS="4slot 3slot tbeam1w bigdata"
 BOARDS_DIR="$ROOT/boards"
 
 board_json() {  # board name -> descriptor file (older names are still accepted)
@@ -105,7 +107,7 @@ board_field() {  # json key
 }
 
 layout_csv() {
-  case "$1" in 4slot|3slot|tbeam1w) ;; *) die "layout must be one of: $LAYOUTS" ;; esac
+  case "$1" in 4slot|3slot|tbeam1w|bigdata) ;; *) die "layout must be one of: $LAYOUTS" ;; esac
   echo "$ROOT/launcher/partitions/partitions_$1.csv"
 }
 
@@ -198,14 +200,14 @@ cmd_bootstrap() {
   local layout; layout="$(board_field "$bj" layout)"
   [ "$1" = heltec-v4-3slot ] || [ "$1" = 3slot ] && layout=3slot
   shift
-  local import="" backup=1
+  local import="" backup=1 picked=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --import)
         import="${2:-}"; shift
         [ -f "$import" ] || die "--import needs a backup file (make one with: $0 backup)" ;;
       --no-backup) backup=0 ;;
-      --layout) layout="${2:-}"; shift ;;
+      --layout) layout="${2:-}"; picked=1; shift ;;
       *) die "unknown option $1" ;;
     esac
     shift
@@ -219,7 +221,7 @@ cmd_bootstrap() {
   need_file "$pt" "Build the launcher first: cd launcher && pio run"
   need_file "$app" "Build the launcher first: cd launcher && pio run"
   local factory; factory="$(part_offset "$csv" factory)"
-  local button; button="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["button"]["name"])' "$bj")"
+  local button; button="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["button"]["name"] if json.load(open(sys.argv[1]))["button"]["pin"] == 0 else "BOOT")' "$bj")"
   local tmp; tmp="$(mktemp -d)"
   local extra=()
 
@@ -232,13 +234,27 @@ cmd_bootstrap() {
     sizes="$(echo "$out" | tail -1)"
     nvs_sz="${sizes#nvs=}"; nvs_sz="${nvs_sz%% *}"
     fs_sz="${sizes##*spiffs=}"
+    if [ -z "$picked" ]; then
+      # The data is copied as it is, so the data areas must be the same size.
+      # Use the board's own layout if it fits, else the first one that does.
+      local l c
+      for l in "$layout" $LAYOUTS; do
+        c="$(layout_csv "$l")"
+        if [ "$nvs_sz" -eq $(( $(part_size "$c" nvs) )) ] && [ "$fs_sz" -eq $(( $(part_size "$c" spiffs) )) ]; then
+          layout="$l"; csv="$c"; pt="$dir/layouts/$l.bin"
+          break
+        fi
+      done
+      need_file "$pt" "Build the launcher first: cd launcher && pio run"
+      factory="$(part_offset "$csv" factory)"
+    fi
     want_nvs=$(( $(part_size "$csv" nvs) ))
     want_fs=$(( $(part_size "$csv" spiffs) ))
     slot_sz=$(( $(part_size "$csv" slot0) ))
     if [ "$nvs_sz" -ne "$want_nvs" ] || [ "$fs_sz" -ne "$want_fs" ]; then
       die "the backup's data partitions (nvs $nvs_sz, spiffs $fs_sz bytes) don't match the
 $layout layout (nvs $want_nvs, spiffs $want_fs), so they can't be copied across as-is.
-Try --layout tbeam1w (Meshtastic's 1.5 MB data area), or keep the backup and move your
+Leave out --layout to let this pick one that matches, or keep the backup and move your
 settings with the firmware's own export (meshtastic --export-config / --configure)."
     fi
     [ "$(wc -c <"$tmp/app.bin")" -le "$slot_sz" ] || die "the backup's firmware is larger than a slot"
