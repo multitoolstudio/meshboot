@@ -13,6 +13,8 @@
 //  * Identical images are stored once and shared between profiles.
 //  * An update goes into a free slot when one exists, so the old firmware
 //    stays intact until the new one has been written and verified.
+//  * The image is written as it is. Its Bluetooth address is changed when a
+//    profile starts (btaddr.h).
 
 #include <Arduino.h>
 #include <esp_partition.h>
@@ -43,7 +45,8 @@ struct ImageInfo {
   uint8_t flashMode = 2;  // image header: 0 QIO, 1 QOUT, 2 DIO, 3 DOUT
   String version, project, idf;
   String family = "unknown";
-  String sha;            // hex SHA-256 of the app image bytes
+  String sha;            // hex SHA-256 of the app image bytes, as published
+  int32_t bt = 0;        // where its Bluetooth address is set, see btaddr.h
 };
 
 struct InstallRequest {

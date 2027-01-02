@@ -23,6 +23,7 @@ struct FwInfo {
   String version;    // from the image's app descriptor
   String project;    // from the image's app descriptor
   String source;     // original file name
+  int32_t bt = -1;   // where its Bluetooth address is set, see btaddr.h
 };
 
 struct Profile {
@@ -32,6 +33,7 @@ struct Profile {
   String slot;       // firmware slot label
   uint32_t created = 0;
   uint32_t lastUsed = 0;
+  uint8_t bt = 0;    // Bluetooth address number (btaddr.h), 0 = none given
   bool blocked = false;   // firmware missing/changed; won't boot until fixed
   String note;            // why it's blocked, or other info
   std::vector<String> saved;  // partitions with a saved snapshot (a missing one is an error)
@@ -46,6 +48,7 @@ struct LauncherState {
   // up-to-date copy of `loaded`'s data. "*" means all of them.
   std::vector<String> unsaved;
   uint32_t bootCounter = 0;
+  uint8_t btNext = 0;  // which Bluetooth address number to give out next
   bool isUnsaved(const String& label) const;
   bool anyUnsaved() const { return !unsaved.empty(); }
 };

@@ -1,6 +1,6 @@
 #pragma once
 
-#define MESHBOOT_VERSION "1.0.1"
+#define MESHBOOT_VERSION "1.1.0"
 
 // Board pins are not compiled in: they come from the board descriptor that
 // update.sh writes (boards/*.json, read by board.cpp).

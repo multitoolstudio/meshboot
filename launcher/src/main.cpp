@@ -14,6 +14,7 @@
 #include <esp_system.h>
 
 #include "board.h"
+#include "btaddr.h"
 #include "config.h"
 #include "drive.h"
 #include "installer.h"
@@ -199,6 +200,7 @@ void setup() {
 
   bool firstStart = mountStoreOrDie();
   store::load();
+  btaddr::recover();
   drive::begin();
   if (firstStart && installer::adoptExisting() > 0)
     ui::message("MeshBoot", "Importing existing", "firmware and data...");
@@ -223,6 +225,8 @@ void setup() {
   if (!skipAutoboot || firstStart)
     installer::reconcileSlots(
         [](const char* stage, int pct) { ui::progress("MeshBoot", stage, pct); });
+
+  btaddr::migrate();
 
 #ifdef MESHBOOT_SELFTEST
   usbmode::selfTest("slot2");

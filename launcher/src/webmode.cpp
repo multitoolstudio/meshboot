@@ -7,6 +7,7 @@
 //   POST /api/create?slot=...&name=...            new identity, existing firmware
 //   POST /api/rename?profile=...&name=...
 //   POST /api/default?profile=...
+//   POST /api/bluetooth?profile=...&own=0|1       own or stock Bluetooth address
 //   POST /api/delete?profile=...
 //   POST /api/boot?profile=...
 //   POST /api/exit
@@ -26,6 +27,7 @@
 #include <esp_random.h>
 
 #include "board.h"
+#include "btaddr.h"
 #include "config.h"
 #include "drive.h"
 #include "installer.h"
@@ -87,6 +89,11 @@ static void handleState() {
     o["note"] = p.note;
     o["isDefault"] = p.id == store::state().last;
     o["isLoaded"] = p.id == store::state().loaded;
+    FwInfo* fw = store::slotInfo(p.slot);
+    o["bluetooth"] = !fw || fw->bt == btaddr::NO_BLUETOOTH ? "none"
+                     : fw->bt < 0                          ? "fixed"
+                     : btaddr::numberOf(p) != btaddr::STOCK ? "own"
+                                                           : "stock";
     o["dataBytes"] = store::profileBytes(p.id);
   }
   JsonArray fw = d["firmware"].to<JsonArray>();
@@ -223,6 +230,29 @@ static void handleDefault() {
   reply(true, "\"" + p->name + "\" now starts at power-on.", p->id);
 }
 
+static void handleBluetooth() {
+  if (!allowed()) return;
+  Profile* p = argProfile();
+  if (!p) return;
+  FwInfo* fw = store::slotInfo(p->slot);
+  if (!fw || fw->bt <= 0) return reply(false, "This firmware's Bluetooth address can't be changed.");
+  const uint8_t old = p->bt;
+  p->bt = 0;
+  if (s_server.arg("own") == "1")
+    btaddr::assign(*p);
+  else
+    p->bt = btaddr::STOCK;
+  if (!store::saveProfile(*p)) {
+    p->bt = old;
+    return reply(false, "Couldn't save: the profile storage is full.");
+  }
+  String msg = btaddr::numberOf(*p) == btaddr::STOCK
+                   ? "\"" + p->name + "\" now uses the stock Bluetooth address."
+                   : "\"" + p->name + "\" now has its own Bluetooth address. Pair it with your phone as a new device.";
+  if (p->family == "rnode") msg += " Set the firmware hash again with rnodeconf.";
+  reply(true, msg, p->id);
+}
+
 static void handleDelete() {
   if (!allowed()) return;
   Profile* p = argProfile();
@@ -290,6 +320,7 @@ void run() {
   s_server.on("/api/create", HTTP_POST, handleCreate);
   s_server.on("/api/rename", HTTP_POST, handleRename);
   s_server.on("/api/default", HTTP_POST, handleDefault);
+  s_server.on("/api/bluetooth", HTTP_POST, handleBluetooth);
   s_server.on("/api/delete", HTTP_POST, handleDelete);
   s_server.on("/api/boot", HTTP_POST, handleBoot);
   s_server.on("/api/exit", HTTP_POST, handleExit);

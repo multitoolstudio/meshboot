@@ -8,9 +8,11 @@ which one to run from the OLED at power-on. Each identity keeps its own keys,
 contacts, channels and settings across power cycles, firmware switches and
 firmware updates.
 
-Stock firmware images are used exactly as published. MeshBoot swaps the data
-partitions underneath them, so Meshtastic, MeshCore and RNode run unmodified
-and never know anything else is on the board.
+You install stock firmware images exactly as published. MeshBoot swaps the data
+partitions underneath them, so Meshtastic, MeshCore and RNode never know
+anything else is on the board. The one thing it changes, in the installed copy,
+is the number that gives each profile its own
+[Bluetooth address](#bluetooth-and-profile-switching).
 
 ```
 power on / RST --> MeshBoot bootloader --> launcher menu (OLED)
@@ -58,6 +60,7 @@ a registered trademark of Meshtastic LLC.
 
 - MeshBoot 1.0.1 has been validated on the LilyGO T-Beam 1W.
 - MeshBoot is confirmed working on Station G3 hardware.
+- Bluetooth addresses per profile (1.1.0) have been tested in the emulator only.
 - The web flasher has also been reported working on all listed hardware.
 
 ## Requirements
@@ -277,17 +280,40 @@ MeshBoot at all. Start the profile, then:
 
 ## Bluetooth and profile switching
 
-The chip has one Bluetooth address, and a phone stores one pairing per address.
-After switching profiles the phone has to **forget the device and pair again**
-before an app will connect. Android also caches a device's GATT services per
-pairing, so even with matching keys an app can fail with invalid handle errors
-until the device is forgotten.
+Each profile whose firmware has Bluetooth gets a Bluetooth address of its own.
+Pair your phone once with each profile. After that you can switch without
+forgetting the device: the phone sees one device per profile.
 
-MeshBoot cannot fix either from the device. Both firmwares take the address
-from the chip's eFuses, and nothing the launcher writes makes a phone drop its
-cache. Carrying the pairing between profiles was tried and removed again;
-`AGENTS/AGENT_BRIEF.md` records what was learned, including the bond formats of
-both stacks.
+A phone keeps one pairing, and one cached list of services, per address. Every
+ESP32-S3 firmware uses the chip's address plus one, and that "plus one" is a
+single instruction. MeshBoot changes its number in the installed copy, from 1
+to 15, along with the image's checksum and hash. Files you download and
+install stay stock, and nothing else in the image changes. Profiles that share
+one firmware slot take turns: starting one rewrites two 4 KB blocks of the
+slot, and a power cut in between is finished at the next start.
+
+- **Node identity stays the same.** Meshtastic takes its node number from the
+  chip's own address, and MeshCore uses its key.
+- **Two Meshtastic profiles** on one board can show up with the same name. Give
+  them different short names in the Meshtastic app.
+- **RNode** checks a hash of its own firmware and uses the Bluetooth address in
+  its device signature. A new RNode profile has its address from the start, so
+  set it up with `rnodeconf` as usual. Changing the address later means setting
+  the firmware hash again (and the device signature, if you use one).
+- **Firmware without Bluetooth**, such as a MeshCore repeater, is not touched.
+- **If MeshBoot doesn't recognise the code** in a firmware, it installs it
+  unchanged and says so. That profile uses the stock address, and the phone may
+  have to forget the device when you switch. `tools/update.sh inspect` tells
+  you beforehand.
+
+After updating from a launcher older than 1.1.0, the profile that ran last
+keeps the stock address and its pairing. Existing RNode profiles also keep the
+stock address; if there is one, the others all move. Each profile that moved
+has to be paired once more, and the old entry on the phone can be deleted if no
+profile uses it.
+
+In Wi-Fi mode, each profile has an "Own Bluetooth address" box. Clearing it goes
+back to the stock address.
 
 ## Layouts
 
@@ -343,7 +369,7 @@ touching profiles, as long as the partition table survived.
 | "Storage full" when saving a profile | Launchers before 1.0.1 needed twice the room to save and kept deleted MeshCore data, so update first: `tools/update.sh launcher`. `tools/diagnose.py backup.bin` shows what takes the space. Otherwise the profile store is full. Delete a profile in Wi-Fi or USB drive mode. The unsaved data stays on the device meanwhile, and only that profile can start until there is room. |
 | A firmware file is refused | `tools/update.sh inspect file.bin` says why: wrong chip, QIO flash mode, not an ESP32 image, or a family that does not match the profile. |
 | The crash notice names a step after a restart | The launcher restarted itself and recovered. The "while:" text is the step it was on, which is what to report. |
-| Bluetooth will not connect after switching profiles | Expected. Forget the device on the phone and pair again, as described above. |
+| Bluetooth will not connect after switching profiles | Pair with the profile once: each has its own Bluetooth address. If Wi-Fi mode shows no "Own Bluetooth address" box for it, forget the device on the phone and pair again. |
 | esptool cannot connect | Hold the boot button, tap RST, release the boot button, retry. On Fedora, ModemManager can grab `/dev/ttyACM*` for a few seconds after plug-in. |
 
 ## Building from source
@@ -394,7 +420,8 @@ It includes or builds on:
   [ArduinoJson](https://arduinojson.org) (MIT).
 
 Meshtastic, MeshCore and RNode are separate projects under their own licenses.
-MeshBoot runs their unmodified release images and contains none of their code.
+MeshBoot runs their release images, changing only the Bluetooth address number
+in the installed copy, and contains none of their code.
 
 ## AI Disclosure
 

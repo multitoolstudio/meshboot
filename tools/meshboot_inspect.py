@@ -44,6 +44,32 @@ def display_version(name, desc):
     return "" if desc.startswith("esp-idf") or len(desc) > 20 else desc
 
 
+# Where a firmware adds N to the chip's address to get its Bluetooth address.
+# Mirrors launcher/src/btaddr.cpp, which explains it.
+BT_CODE = re.compile(rb"\x0C\x6C\xAB\xB1\xAD\x02\x81..\xE0\x08\x00\x32\x02\x05"
+                     rb"([\x1B\x2B\x3B\x4B\x5B\x6B\x7B\x8B\x9B\xAB\xBB\xCB\xDB\xEB\xFB])"
+                     rb"\x33\x32\x42\x05\xC6", re.S)
+BT_NONE, BT_NOT_FOUND = 0, -2
+
+
+def bt_offset(app):
+    if b"ble_init" not in app.lower():
+        return BT_NONE
+    m = list(BT_CODE.finditer(app))
+    return m[0].start(1) if len(m) == 1 and app[23] == 1 else BT_NOT_FOUND
+
+
+def with_bt_number(app, number):
+    """The same image with another Bluetooth address number (1 = as published)."""
+    at = bt_offset(app)
+    if at <= 0:
+        return app
+    out = bytearray(app[:-32])
+    out[at] = number << 4 | 0x0B
+    out[-1] ^= app[at] ^ out[at]
+    return bytes(out) + hashlib.sha256(out).digest()
+
+
 def u32(data, off):
     if off + 4 > len(data):
         raise ValueError("Firmware file is truncated.")
@@ -105,7 +131,7 @@ def inspect(data, force=False):
     info.update(
         offset=off, length=pos, flash_mode=FLASH_MODES.get(hdr[2], "?"), version=cstr(hdr[48:80]), project=cstr(hdr[80:112]),
         idf=cstr(hdr[144:176]), family=family, scores=scores,
-        sha=hashlib.sha256(app).hexdigest(), launcher=LAUNCHER_MARKER in low)
+        sha=hashlib.sha256(with_bt_number(app, 1)).hexdigest(), bt=bt_offset(app), launcher=LAUNCHER_MARKER in low)
     return info
 
 
@@ -131,6 +157,10 @@ def main(paths, force=False):
         fits4 = "yes" if i["length"] <= SLOT_4 else "NO"
         fits3 = "yes" if i["length"] <= SLOT_3 else "NO"
         print(f"  Fits:     4-slot layout: {fits4}   3-slot layout: {fits3}")
+        print("  Bluetooth: " + {BT_NONE: "none in this firmware",
+                                 BT_NOT_FOUND: "shares the chip's address; forget the device on the "
+                                               "phone when switching"}.get(
+            i["bt"], "each profile gets an address of its own"))
         if i["launcher"]:
             print("  NOTE:     this is the MeshBoot launcher; install it with update.sh launcher")
         print(f"  SHA-256:  {i['sha']}\n")
